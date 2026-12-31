@@ -37,7 +37,7 @@ import {
   type UserPrivate,
   type UserPublic,
 } from '../types';
-import { createMkpAccount, issueMkpCard, makeId, randomDigits } from '../services/mkpService';
+import { createMkpAccount, issueMkpCard, makeId, pushNotification, randomDigits, signReceiptOnServer } from '../services/mkpService';
 
 export interface SavedCodeHint {
   uid: string;
@@ -318,7 +318,7 @@ export const MkkProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             ownerId: uid,
             accountName: 'MKP Privatkonto',
             accountType: 'personal',
-            initialBalance: 0,
+            initialBalance: 10000,
           });
           await createMkpAccount({
             ownerId: uid,
@@ -334,6 +334,41 @@ export const MkkProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             chipDesign: 'sapphire',
             dailyLimit: 10000,
           });
+          const bonusRef = `BONUS-${randomDigits(6)}`;
+          const bonusHash = await signReceiptOnServer({
+            reference: bonusRef,
+            amount: 10000,
+            channel: 'deposit',
+            fromAccountId: 'mkk_welcome',
+            toAccountId: personalAccId,
+          });
+          const bonusTxId = makeId('tx');
+          await setDoc(doc(db, 'transactions', bonusTxId), {
+            fromAccountId: '',
+            toAccountId: personalAccId,
+            fromOwnerId: '',
+            toOwnerId: uid,
+            fromLabel: 'MKK Välkomstbonus',
+            toLabel: 'MKP Privatkonto',
+            amount: 10000,
+            channel: 'deposit',
+            reference: bonusRef,
+            note: 'Gratis startbonus när du skapade ditt Mitt MKK-konto',
+            receiptHash: bonusHash,
+            idempotencyKey: `welcome_${uid}`,
+            status: 'completed',
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          await pushNotification(
+            uid,
+            'mkp',
+            'Välkomstbonus: 10 000 kr (MKP)',
+            'Du har fått 10 000 MKP insatt gratis på ditt MKP Privatkonto.',
+          ).catch(() => null);
+          if (!cancelled) {
+            showToast('Välkommen! Du fick 10 000 kr (MKP) gratis på ditt konto.', 'success');
+          }
         }
 
         // Check admin marker & staff role once.

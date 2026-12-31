@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Baby,
+  Briefcase,
   Building2,
   Calendar,
   CreditCard,
@@ -21,6 +22,7 @@ import {
 import { useMkk } from '../context/MkkContext';
 import { formatMkp } from '../i18n';
 import { Emergency112Screen } from '../screens/Emergency112Screen';
+import { JobsScreen } from '../screens/JobsScreen';
 import { LICENSE_SHORT } from '../utils/licenses';
 import type { CodeSessionSnapshot, LicenseType } from '../types';
 import { MkkLogo } from './MkkLogo';
@@ -32,6 +34,7 @@ type CodeTab =
   | 'police'
   | 'emergency112'
   | 'insurance'
+  | 'jobs'
   | 'business'
   | 'news'
   | 'calendar'
@@ -196,6 +199,7 @@ export const CodeSessionView: React.FC = () => {
     { id: 'police', label: 'Polis', icon: Shield },
     { id: 'emergency112', label: '112', icon: Siren },
     { id: 'insurance', label: 'Försäkr.', icon: FileCheck2 },
+    { id: 'jobs', label: 'Jobb', icon: Briefcase },
     { id: 'business', label: 'Företag', icon: Building2 },
     { id: 'news', label: 'News', icon: Newspaper },
     { id: 'calendar', label: 'Kalender', icon: Calendar },
@@ -796,6 +800,17 @@ export const CodeSessionView: React.FC = () => {
               ))}
             </div>
           </div>
+        )}
+
+        {tab === 'jobs' && (
+          <JobsScreen
+            embedded
+            overrideUid={codeSession.uid}
+            overrideName={displayName}
+            overrideEmail={codeSession.email}
+            overridePhone={snapshot.phone}
+            bearerToken={codeSession.token}
+          />
         )}
 
         {tab === 'business' && (

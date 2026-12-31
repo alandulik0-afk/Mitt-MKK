@@ -14,6 +14,7 @@ export type AppRoute =
   | 'emergency112'
   | 'tax'
   | 'insurance'
+  | 'jobs'
   | 'alert'
   | 'news'
   | 'store'
@@ -488,6 +489,22 @@ export interface CodeSession {
   email: string;
   mkkNumber: string;
   snapshot: CodeSessionSnapshot;
+}
+
+export interface JobApplication {
+  id: string;
+  caseNumber: string;
+  ownerId: string;
+  applicantName: string;
+  email: string;
+  phone: string;
+  department: string;
+  position: string;
+  experience: string;
+  motivation: string;
+  status: 'submitted' | 'reviewing' | 'approved' | 'rejected';
+  reviewerNote: string;
+  createdAt: string;
 }
 
 export const GENERATED_IMAGES = {

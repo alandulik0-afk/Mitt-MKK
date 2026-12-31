@@ -127,9 +127,26 @@ interface MkkCodeRegistryEntry {
   updatedAt: number;
 }
 
+interface JobApplicationRecord {
+  id: string;
+  caseNumber: string;
+  ownerId: string;
+  applicantName: string;
+  email: string;
+  phone: string;
+  department: string;
+  position: string;
+  experience: string;
+  motivation: string;
+  status: 'submitted' | 'reviewing' | 'approved' | 'rejected';
+  reviewerNote: string;
+  createdAt: string;
+}
+
 let cachedFeedNews: ChildFeedNewsItem[] = [];
 let cachedFeedBusinesses: ChildFeedBusinessItem[] = [];
 let childPoliceNotes: ChildPoliceNote[] = [];
+let jobApplications: JobApplicationRecord[] = [];
 
 const VALID_LICENSE_TYPES: ReadonlySet<string> = new Set(['none', 'a_traktor', 'moped_klass_2', 'b_kort', 'am']);
 
@@ -151,6 +168,7 @@ function loadRegistryFromDisk() {
       news?: ChildFeedNewsItem[];
       businesses?: ChildFeedBusinessItem[];
       policeNotes?: ChildPoliceNote[];
+      jobApplications?: JobApplicationRecord[];
     };
     if (Array.isArray(parsed.children)) {
       for (const entry of parsed.children) {
@@ -170,6 +188,7 @@ function loadRegistryFromDisk() {
     if (Array.isArray(parsed.news)) cachedFeedNews = parsed.news.slice(0, 20);
     if (Array.isArray(parsed.businesses)) cachedFeedBusinesses = parsed.businesses.slice(0, 25);
     if (Array.isArray(parsed.policeNotes)) childPoliceNotes = parsed.policeNotes.slice(0, 200);
+    if (Array.isArray(parsed.jobApplications)) jobApplications = parsed.jobApplications.slice(0, 300);
   } catch (err) {
     console.error('Could not load registry from disk:', err);
   }
@@ -186,6 +205,7 @@ function saveRegistryToDisk() {
       news: cachedFeedNews.slice(0, 20),
       businesses: cachedFeedBusinesses.slice(0, 25),
       policeNotes: childPoliceNotes.slice(0, 200),
+      jobApplications: jobApplications.slice(0, 300),
     });
     const tmpFile = `${REGISTRY_FILE}.tmp`;
     fs.writeFileSync(tmpFile, payload, 'utf8');
@@ -879,7 +899,28 @@ async function startServer() {
       return;
     }
     const accNum = `MKP-${Math.floor(100000 + Math.random() * 900000)}`;
-    entry.snapshot!.accounts.push({ name, accountNumber: accNum, accountType, balance: 0, status: 'active' });
+    const isFirstAccount = entry.snapshot!.accounts.length === 0;
+    const initialBalance = isFirstAccount ? 10000 : 0;
+    entry.snapshot!.accounts.push({ name, accountNumber: accNum, accountType, balance: initialBalance, status: 'active' });
+    entry.snapshot!.totalBalance = entry.snapshot!.accounts
+      .filter((a) => a.status !== 'closed')
+      .reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+    if (isFirstAccount) {
+      const txId = `tx_${crypto.randomBytes(6).toString('hex')}`;
+      entry.snapshot!.transactions = [
+        {
+          id: txId,
+          fromLabel: 'MKK Välkomstbonus',
+          toLabel: name,
+          amount: 10000,
+          channel: 'deposit',
+          note: 'Gratis startbonus när du skapade ditt Mitt MKK-konto',
+          receiptHash: hmacSign(RECEIPT_SECRET, `${txId}|10000|deposit|mkk_welcome|${entry.uid}`).slice(0, 24),
+          createdAt: new Date().toISOString(),
+        },
+        ...(entry.snapshot!.transactions || []),
+      ].slice(0, 60);
+    }
     entry.updatedAt = Date.now();
     saveRegistryToDisk();
     res.json({ ok: true, snapshot: entry.snapshot });
@@ -1545,6 +1586,80 @@ Returnera endast giltig JSON enligt angivet schema.`;
       const msg = err instanceof Error ? err.message : 'Kunde inte nå 112 AI-operatören.';
       res.status(502).json({ error: msg });
     }
+  });
+
+  // Job applications (Jobbansökan) shared by Google-auth and MKK-kod sessions.
+  app.post('/api/mkk/jobs/apply', (req: Request, res: Response) => {
+    const tokenCtx = verifyCodeSessionToken(req.header('Authorization'));
+    const b = req.body ?? {};
+    const ownerId = tokenCtx?.uid || (isNonEmptyString(b.ownerId, 128) ? b.ownerId.trim() : '');
+    const applicantName = typeof b.applicantName === 'string' ? b.applicantName.trim().slice(0, 80) : '';
+    const email = typeof b.email === 'string' ? b.email.trim().slice(0, 160) : tokenCtx?.email || '';
+    const phone = typeof b.phone === 'string' ? b.phone.trim().slice(0, 32) : '';
+    const department = typeof b.department === 'string' ? b.department.trim().slice(0, 64) : '';
+    const position = typeof b.position === 'string' ? b.position.trim().slice(0, 80) : '';
+    const experience = typeof b.experience === 'string' ? b.experience.trim().slice(0, 600) : '';
+    const motivation = typeof b.motivation === 'string' ? b.motivation.trim().slice(0, 1200) : '';
+
+    if (!ownerId || applicantName.length < 2 || position.length < 2 || department.length < 2 || motivation.length < 10) {
+      res.status(400).json({ error: 'Fyll i namn, avdelning, tjänst och en kort motivering (minst 10 tecken).' });
+      return;
+    }
+
+    const record: JobApplicationRecord = {
+      id: `job_${crypto.randomBytes(5).toString('hex')}`,
+      caseNumber: `JOB-${Math.floor(10000 + Math.random() * 90000)}`,
+      ownerId,
+      applicantName,
+      email,
+      phone,
+      department,
+      position,
+      experience,
+      motivation,
+      status: 'submitted',
+      reviewerNote: '',
+      createdAt: new Date().toISOString(),
+    };
+    jobApplications = [record, ...jobApplications].slice(0, 300);
+    saveRegistryToDisk();
+    res.json({ ok: true, application: record });
+  });
+
+  app.get('/api/mkk/jobs/mine', (req: Request, res: Response) => {
+    const tokenCtx = verifyCodeSessionToken(req.header('Authorization'));
+    const queryOwner = typeof req.query.ownerId === 'string' ? req.query.ownerId.trim() : '';
+    const ownerId = tokenCtx?.uid || queryOwner;
+    if (!ownerId) {
+      res.status(400).json({ error: 'Saknar användar-ID.' });
+      return;
+    }
+    const items = jobApplications.filter((j) => j.ownerId === ownerId);
+    res.json({ applications: items });
+  });
+
+  app.get('/api/mkk/jobs/all', (_req: Request, res: Response) => {
+    res.json({ applications: jobApplications.slice(0, 100) });
+  });
+
+  app.post('/api/mkk/jobs/status', (req: Request, res: Response) => {
+    const { id, status, reviewerNote } = req.body ?? {};
+    const validStatuses = new Set(['submitted', 'reviewing', 'approved', 'rejected']);
+    if (!isNonEmptyString(id, 64) || !validStatuses.has(String(status))) {
+      res.status(400).json({ error: 'Ogiltig statusuppdatering.' });
+      return;
+    }
+    const target = jobApplications.find((j) => j.id === id);
+    if (!target) {
+      res.status(404).json({ error: 'Ansökan hittades inte.' });
+      return;
+    }
+    target.status = status as JobApplicationRecord['status'];
+    if (typeof reviewerNote === 'string') {
+      target.reviewerNote = reviewerNote.trim().slice(0, 400);
+    }
+    saveRegistryToDisk();
+    res.json({ ok: true, application: target });
   });
 
   // Server-side cryptographic receipt signing for MKP transfers & store orders.

@@ -16,6 +16,7 @@ import { InsuranceScreen, PoliceScreen, TaxScreen } from './screens/CivicScreens
 import { Emergency112Screen } from './screens/Emergency112Screen';
 import { FamilyScreen } from './screens/FamilyScreen';
 import { HomeScreen } from './screens/HomeScreen';
+import { JobsScreen } from './screens/JobsScreen';
 import { CalendarScreen, MembershipScreen, NotificationsScreen } from './screens/MembershipCalendarScreens';
 import { NfcScreen } from './screens/NfcScreen';
 import { AdminScreen, ProfileScreen, SettingsScreen } from './screens/ProfileSettingsAdminScreens';
@@ -130,6 +131,8 @@ const MkkRouter: React.FC = () => {
         return <TaxScreen />;
       case 'insurance':
         return <InsuranceScreen />;
+      case 'jobs':
+        return <JobsScreen />;
       case 'alert':
         return <AlertScreen />;
       case 'news':

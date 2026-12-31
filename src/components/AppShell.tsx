@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Baby,
   Bell,
+  Briefcase,
   Building2,
   Calendar,
   CreditCard,
@@ -50,6 +51,7 @@ export const ALL_APPS: NavEntry[] = [
   { route: 'emergency112', labelKey: 'emergency112', icon: Siren, group: 'civic' },
   { route: 'tax', labelKey: 'tax', icon: Scale, group: 'civic' },
   { route: 'insurance', labelKey: 'insurance', icon: FileCheck2, group: 'civic' },
+  { route: 'jobs', labelKey: 'jobs', icon: Briefcase, group: 'civic' },
   { route: 'alert', labelKey: 'alert', icon: ShieldAlert, group: 'civic' },
   { route: 'news', labelKey: 'news', icon: Newspaper, group: 'community' },
   { route: 'store', labelKey: 'store', icon: ShoppingBag, group: 'community' },
