@@ -101,6 +101,19 @@ interface MkkCodeSnapshot {
   accounts: { name: string; accountNumber: string; accountType: string; balance: number; status: string }[];
   cards: { cardLabel: string; maskedNumber: string; last4: string; status: string }[];
   children: { displayName: string; childCode: string; balance: number; idCardActive: boolean; licenseType: string }[];
+  policeReports?: { id: string; title: string; description: string; category: string; status: string; createdAt: string }[];
+  insuranceCases?: { id: string; title: string; caseType: string; description: string; status: string; createdAt: string }[];
+  events?: { id: string; title: string; eventDate: string; eventTime: string; location: string }[];
+  transactions?: {
+    id: string;
+    fromLabel: string;
+    toLabel: string;
+    amount: number;
+    channel: string;
+    note: string;
+    receiptHash: string;
+    createdAt: string;
+  }[];
 }
 
 interface MkkCodeRegistryEntry {
@@ -344,6 +357,59 @@ function sanitizeCodeSnapshot(raw: unknown): MkkCodeSnapshot | undefined {
         };
       })
     : [];
+  const policeReports = Array.isArray(s.policeReports)
+    ? s.policeReports.slice(0, 40).map((item) => {
+        const r = (item || {}) as Record<string, unknown>;
+        return {
+          id: typeof r.id === 'string' ? r.id.slice(0, 64) : `pol_${Date.now()}`,
+          title: typeof r.title === 'string' ? r.title.slice(0, 100) : '',
+          description: typeof r.description === 'string' ? r.description.slice(0, 1000) : '',
+          category: typeof r.category === 'string' ? r.category.slice(0, 48) : 'Anmälan',
+          status: typeof r.status === 'string' ? r.status.slice(0, 24) : 'received',
+          createdAt: typeof r.createdAt === 'string' ? r.createdAt.slice(0, 40) : new Date().toISOString(),
+        };
+      })
+    : undefined;
+  const insuranceCases = Array.isArray(s.insuranceCases)
+    ? s.insuranceCases.slice(0, 40).map((item) => {
+        const r = (item || {}) as Record<string, unknown>;
+        return {
+          id: typeof r.id === 'string' ? r.id.slice(0, 64) : `ins_${Date.now()}`,
+          title: typeof r.title === 'string' ? r.title.slice(0, 100) : '',
+          caseType: typeof r.caseType === 'string' ? r.caseType.slice(0, 32) : 'application',
+          description: typeof r.description === 'string' ? r.description.slice(0, 1000) : '',
+          status: typeof r.status === 'string' ? r.status.slice(0, 24) : 'submitted',
+          createdAt: typeof r.createdAt === 'string' ? r.createdAt.slice(0, 40) : new Date().toISOString(),
+        };
+      })
+    : undefined;
+  const events = Array.isArray(s.events)
+    ? s.events.slice(0, 40).map((item) => {
+        const r = (item || {}) as Record<string, unknown>;
+        return {
+          id: typeof r.id === 'string' ? r.id.slice(0, 64) : `evt_${Date.now()}`,
+          title: typeof r.title === 'string' ? r.title.slice(0, 100) : '',
+          eventDate: typeof r.eventDate === 'string' ? r.eventDate.slice(0, 16) : '',
+          eventTime: typeof r.eventTime === 'string' ? r.eventTime.slice(0, 8) : '12:00',
+          location: typeof r.location === 'string' ? r.location.slice(0, 120) : '',
+        };
+      })
+    : undefined;
+  const transactions = Array.isArray(s.transactions)
+    ? s.transactions.slice(0, 60).map((item) => {
+        const r = (item || {}) as Record<string, unknown>;
+        return {
+          id: typeof r.id === 'string' ? r.id.slice(0, 64) : `tx_${Date.now()}`,
+          fromLabel: typeof r.fromLabel === 'string' ? r.fromLabel.slice(0, 80) : '',
+          toLabel: typeof r.toLabel === 'string' ? r.toLabel.slice(0, 80) : '',
+          amount: safeNum(r.amount),
+          channel: typeof r.channel === 'string' ? r.channel.slice(0, 24) : 'swish',
+          note: typeof r.note === 'string' ? r.note.slice(0, 200) : '',
+          receiptHash: typeof r.receiptHash === 'string' ? r.receiptHash.slice(0, 64) : '',
+          createdAt: typeof r.createdAt === 'string' ? r.createdAt.slice(0, 40) : new Date().toISOString(),
+        };
+      })
+    : undefined;
   return {
     phone: typeof s.phone === 'string' ? s.phone.trim().slice(0, 32) : '',
     membershipTier: typeof s.membershipTier === 'string' ? s.membershipTier.slice(0, 24) : 'standard',
@@ -352,6 +418,10 @@ function sanitizeCodeSnapshot(raw: unknown): MkkCodeSnapshot | undefined {
     accounts,
     cards,
     children,
+    ...(policeReports ? { policeReports } : {}),
+    ...(insuranceCases ? { insuranceCases } : {}),
+    ...(events ? { events } : {}),
+    ...(transactions ? { transactions } : {}),
   };
 }
 
@@ -591,7 +661,16 @@ async function startServer() {
     }
 
     const existing = mkkCodeRegistry.get(uid);
-    const snapshot = sanitizeCodeSnapshot(b.snapshot) ?? existing?.snapshot;
+    const incomingSnap = sanitizeCodeSnapshot(b.snapshot);
+    const snapshot: MkkCodeSnapshot | undefined = incomingSnap
+      ? {
+          ...incomingSnap,
+          policeReports: incomingSnap.policeReports ?? existing?.snapshot?.policeReports ?? [],
+          insuranceCases: incomingSnap.insuranceCases ?? existing?.snapshot?.insuranceCases ?? [],
+          events: incomingSnap.events ?? existing?.snapshot?.events ?? [],
+          transactions: incomingSnap.transactions ?? existing?.snapshot?.transactions ?? [],
+        }
+      : existing?.snapshot;
 
     mkkCodeRegistry.set(uid, {
       uid,
@@ -705,10 +784,350 @@ async function startServer() {
         email: entry.email,
         mkkNumber: entry.mkkNumber,
       },
-      snapshot: entry.snapshot ?? null,
+      snapshot: entry.snapshot ?? {
+        phone: '',
+        membershipTier: 'standard',
+        memberNumber: '',
+        totalBalance: 0,
+        accounts: [],
+        cards: [],
+        children: [],
+        policeReports: [],
+        insuranceCases: [],
+        events: [],
+        transactions: [],
+      },
       news: cachedFeedNews,
       businesses: cachedFeedBusinesses,
     });
+  });
+
+  // Helper to get an authenticated MKK-kod registry entry or respond 401/404.
+  const requireCodeEntry = (req: Request, res: Response): MkkCodeRegistryEntry | null => {
+    const authCtx = verifyCodeSessionToken(req.header('Authorization'));
+    if (!authCtx) {
+      res.status(401).json({ error: 'Sessionen har gått ut. Logga in med din MKK-kod igen.' });
+      return null;
+    }
+    const entry = mkkCodeRegistry.get(authCtx.uid);
+    if (!entry) {
+      res.status(404).json({ error: 'Kontot hittades inte.' });
+      return null;
+    }
+    if (!entry.snapshot) {
+      entry.snapshot = {
+        phone: '',
+        membershipTier: 'standard',
+        memberNumber: '',
+        totalBalance: 0,
+        accounts: [],
+        cards: [],
+        children: [],
+        policeReports: [],
+        insuranceCases: [],
+        events: [],
+        transactions: [],
+      };
+    }
+    entry.snapshot.policeReports = entry.snapshot.policeReports ?? [];
+    entry.snapshot.insuranceCases = entry.snapshot.insuranceCases ?? [];
+    entry.snapshot.events = entry.snapshot.events ?? [];
+    entry.snapshot.transactions = entry.snapshot.transactions ?? [];
+    return entry;
+  };
+
+  // Update profile (displayName, phone/Swish) and optionally change MKK-kod without Google login.
+  app.post('/api/mkk/auth/code-profile', (req: Request, res: Response) => {
+    const entry = requireCodeEntry(req, res);
+    if (!entry) return;
+    const { displayName, phone, newCode } = req.body ?? {};
+    if (typeof displayName === 'string' && displayName.trim().length >= 2) {
+      entry.displayName = displayName.trim().slice(0, 80);
+    }
+    if (typeof phone === 'string') {
+      entry.snapshot!.phone = phone.trim().slice(0, 32);
+    }
+    if (typeof newCode === 'string' && newCode.trim().length > 0) {
+      const clean = newCode.replace(/\D/g, '');
+      if (!isValidNumericCode(clean)) {
+        res.status(400).json({ error: 'Den nya MKK-koden måste bestå av 4–8 siffror.' });
+        return;
+      }
+      const hashed = hashSecret(clean);
+      entry.codeHash = hashed.hash;
+      entry.codeSalt = hashed.salt;
+    }
+    entry.updatedAt = Date.now();
+    saveRegistryToDisk();
+    res.json({
+      ok: true,
+      account: { uid: entry.uid, displayName: entry.displayName, email: entry.email, mkkNumber: entry.mkkNumber },
+      snapshot: entry.snapshot,
+    });
+  });
+
+  // Create a new MKP account directly in the synced MKK-kod registry.
+  app.post('/api/mkk/auth/code-account', (req: Request, res: Response) => {
+    const entry = requireCodeEntry(req, res);
+    if (!entry) return;
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 64) : '';
+    const accountType = ['personal', 'savings', 'business', 'cash'].includes(String(req.body?.accountType))
+      ? String(req.body.accountType)
+      : 'savings';
+    if (name.length < 2) {
+      res.status(400).json({ error: 'Ange ett kontonamn (minst 2 tecken).' });
+      return;
+    }
+    const accNum = `MKP-${Math.floor(100000 + Math.random() * 900000)}`;
+    entry.snapshot!.accounts.push({ name, accountNumber: accNum, accountType, balance: 0, status: 'active' });
+    entry.updatedAt = Date.now();
+    saveRegistryToDisk();
+    res.json({ ok: true, snapshot: entry.snapshot });
+  });
+
+  // Issue a digital card or toggle freeze on an existing card without Google login.
+  app.post('/api/mkk/auth/code-card', (req: Request, res: Response) => {
+    const entry = requireCodeEntry(req, res);
+    if (!entry) return;
+    const action = req.body?.action;
+    if (action === 'toggle' && typeof req.body?.last4 === 'string') {
+      const target = entry.snapshot!.cards.find((c) => c.last4 === req.body.last4);
+      if (!target) {
+        res.status(404).json({ error: 'Kortet hittades inte.' });
+        return;
+      }
+      target.status = target.status === 'frozen' ? 'active' : 'frozen';
+    } else if (action === 'create') {
+      const label = typeof req.body?.cardLabel === 'string' && req.body.cardLabel.trim().length >= 2
+        ? req.body.cardLabel.trim().slice(0, 64)
+        : 'Marsvinspay Digital';
+      const last4 = String(Math.floor(1000 + Math.random() * 9000));
+      entry.snapshot!.cards.push({
+        cardLabel: label,
+        maskedNumber: `5390 •••• •••• ${last4}`,
+        last4,
+        status: 'active',
+      });
+    } else {
+      res.status(400).json({ error: 'Ogiltig kortåtgärd.' });
+      return;
+    }
+    entry.updatedAt = Date.now();
+    saveRegistryToDisk();
+    res.json({ ok: true, snapshot: entry.snapshot });
+  });
+
+  // Send an MKP Swish transfer by recipient phone number directly between synced accounts.
+  app.post('/api/mkk/auth/code-transfer', (req: Request, res: Response) => {
+    const entry = requireCodeEntry(req, res);
+    if (!entry) return;
+    const recipientPhone = typeof req.body?.recipientPhone === 'string' ? req.body.recipientPhone.replace(/\D/g, '') : '';
+    const amount = Number(req.body?.amount);
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 200) : '';
+    if (recipientPhone.length < 8 || recipientPhone.length > 15) {
+      res.status(400).json({ error: 'Ange mottagarens telefonnummer (8–15 siffror).' });
+      return;
+    }
+    if (!isFinitePositive(amount, 1_000_000)) {
+      res.status(400).json({ error: 'Ange ett giltigt belopp i MKP.' });
+      return;
+    }
+    const rounded = Math.round(amount * 100) / 100;
+    const senderAcc = entry.snapshot!.accounts.find((a) => a.accountType === 'personal') ?? entry.snapshot!.accounts[0];
+    if (!senderAcc || senderAcc.balance < rounded) {
+      res.status(400).json({ error: 'Otillräckligt saldo på ditt konto.' });
+      return;
+    }
+
+    let recipientEntry: MkkCodeRegistryEntry | undefined;
+    for (const candidate of mkkCodeRegistry.values()) {
+      const candPhone = (candidate.snapshot?.phone || '').replace(/\D/g, '');
+      if (candPhone && (candPhone === recipientPhone || candPhone.endsWith(recipientPhone.slice(-8)))) {
+        recipientEntry = candidate;
+        break;
+      }
+    }
+    if (!recipientEntry || !recipientEntry.snapshot) {
+      res.status(404).json({ error: 'Hittade ingen mottagare med det telefonnumret i Mitt MKK-registret.' });
+      return;
+    }
+    if (recipientEntry.uid === entry.uid) {
+      res.status(400).json({ error: 'Du kan inte swisha till dig själv här.' });
+      return;
+    }
+    let recAcc = recipientEntry.snapshot.accounts.find((a) => a.accountType === 'personal') ?? recipientEntry.snapshot.accounts[0];
+    if (!recAcc) {
+      recAcc = { name: 'MKP Privatkonto', accountNumber: `MKP-${Math.floor(100000 + Math.random() * 900000)}`, accountType: 'personal', balance: 0, status: 'active' };
+      recipientEntry.snapshot.accounts.push(recAcc);
+    }
+
+    senderAcc.balance = Math.round((senderAcc.balance - rounded) * 100) / 100;
+    entry.snapshot!.totalBalance = entry.snapshot!.accounts
+      .filter((a) => a.status !== 'closed')
+      .reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+
+    recAcc.balance = Math.round((recAcc.balance + rounded) * 100) / 100;
+    recipientEntry.snapshot.totalBalance = recipientEntry.snapshot.accounts
+      .filter((a) => a.status !== 'closed')
+      .reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+
+    const txId = `tx_${crypto.randomBytes(6).toString('hex')}`;
+    const receiptHash = hmacSign(RECEIPT_SECRET, `${txId}|${rounded}|swish|${entry.uid}|${recipientEntry.uid}`).slice(0, 24);
+    const nowIso = new Date().toISOString();
+    const txRecord = {
+      id: txId,
+      fromLabel: entry.displayName,
+      toLabel: `${recipientEntry.displayName} (${recipientPhone})`,
+      amount: rounded,
+      channel: 'swish',
+      note,
+      receiptHash,
+      createdAt: nowIso,
+    };
+    entry.snapshot!.transactions = [txRecord, ...(entry.snapshot!.transactions || [])].slice(0, 60);
+    recipientEntry.snapshot.transactions = [txRecord, ...(recipientEntry.snapshot.transactions || [])].slice(0, 60);
+    entry.updatedAt = Date.now();
+    recipientEntry.updatedAt = Date.now();
+    saveRegistryToDisk();
+    res.json({ ok: true, snapshot: entry.snapshot, transaction: txRecord });
+  });
+
+  // Create a child account directly without Google login (also registered so the child can log in on their phone!).
+  app.post('/api/mkk/auth/code-child', (req: Request, res: Response) => {
+    const entry = requireCodeEntry(req, res);
+    if (!entry) return;
+    const b = req.body ?? {};
+    const displayName = typeof b.displayName === 'string' ? b.displayName.trim().slice(0, 80) : '';
+    if (displayName.length < 2) {
+      res.status(400).json({ error: 'Ange barnets namn (minst 2 tecken).' });
+      return;
+    }
+    const rawPin = typeof b.pin === 'string' ? b.pin.replace(/\D/g, '') : '';
+    const pin = isValidNumericCode(rawPin) ? rawPin : String(Math.floor(100000 + Math.random() * 900000));
+    const { salt: pinSalt, hash: pinHash } = hashSecret(pin);
+    const childId = `cld_${crypto.randomBytes(6).toString('hex')}`;
+    const childCode = `BARN-${Math.floor(1000 + Math.random() * 9000)}`;
+    const guardian1Name = typeof b.guardian1Name === 'string' && b.guardian1Name.trim() ? b.guardian1Name.trim().slice(0, 80) : entry.displayName;
+    const guardian1Phone = typeof b.guardian1Phone === 'string' ? b.guardian1Phone.trim().slice(0, 32) : entry.snapshot!.phone;
+    const licenseType: ServerLicenseType = typeof b.licenseType === 'string' && VALID_LICENSE_TYPES.has(b.licenseType) ? (b.licenseType as ServerLicenseType) : 'none';
+    const idCardActive = b.idCardActive !== false;
+    const cardLast4 = String(Math.floor(1000 + Math.random() * 9000));
+
+    const childRecord: ChildRegistryEntry = {
+      childId,
+      ownerId: entry.uid,
+      childCode,
+      displayName,
+      parentName: guardian1Name,
+      guardian1Name,
+      guardian1Phone,
+      guardian2Name: typeof b.guardian2Name === 'string' ? b.guardian2Name.trim().slice(0, 80) : '',
+      guardian2Phone: typeof b.guardian2Phone === 'string' ? b.guardian2Phone.trim().slice(0, 32) : '',
+      birthYear: typeof b.birthYear === 'number' && Number.isFinite(b.birthYear) ? Math.floor(b.birthYear) : 2012,
+      idCardNumber: idCardActive ? `ID-${Math.floor(100000 + Math.random() * 900000)}` : '',
+      idCardActive,
+      licenseType,
+      licenseNumber: licenseType !== 'none' ? `KK-${Math.floor(100000 + Math.random() * 900000)}` : '',
+      cardLast4,
+      cardMaskedNumber: `5390 •••• •••• ${cardLast4}`,
+      cardStatus: 'active',
+      ageGroup: b.ageGroup === 'youth' ? 'youth' : 'child',
+      pinHash,
+      pinSalt,
+      mkkCodeHash: '',
+      mkkCodeSalt: '',
+      balance: 0,
+      weeklyAllowance: Math.max(0, Number(b.weeklyAllowance) || 100),
+      spendingLimit: Math.max(0, Number(b.spendingLimit) || 200),
+      status: 'active',
+      updatedAt: Date.now(),
+    };
+    childRegistry.set(childCode, childRecord);
+    childIdToCode.set(childId, childCode);
+    entry.snapshot!.children.push({
+      displayName,
+      childCode,
+      balance: 0,
+      idCardActive,
+      licenseType,
+    });
+    entry.updatedAt = Date.now();
+    saveRegistryToDisk();
+    res.json({ ok: true, childCode, pin, displayName, snapshot: entry.snapshot });
+  });
+
+  // Submit a police report (Polisanmälan) without Google login.
+  app.post('/api/mkk/auth/code-police', (req: Request, res: Response) => {
+    const entry = requireCodeEntry(req, res);
+    if (!entry) return;
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 100) : '';
+    const description = typeof req.body?.description === 'string' ? req.body.description.trim().slice(0, 1000) : '';
+    const category = typeof req.body?.category === 'string' ? req.body.category.trim().slice(0, 48) : 'Anmälan';
+    if (title.length < 2 || description.length < 5) {
+      res.status(400).json({ error: 'Fyll i titel (minst 2 tecken) och beskrivning (minst 5 tecken).' });
+      return;
+    }
+    entry.snapshot!.policeReports!.unshift({
+      id: `pol_${crypto.randomBytes(4).toString('hex')}`,
+      title,
+      description,
+      category,
+      status: 'received',
+      createdAt: new Date().toISOString(),
+    });
+    entry.updatedAt = Date.now();
+    saveRegistryToDisk();
+    res.json({ ok: true, snapshot: entry.snapshot });
+  });
+
+  // Submit an insurance case (Försäkringskassan) without Google login.
+  app.post('/api/mkk/auth/code-insurance', (req: Request, res: Response) => {
+    const entry = requireCodeEntry(req, res);
+    if (!entry) return;
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 100) : '';
+    const description = typeof req.body?.description === 'string' ? req.body.description.trim().slice(0, 1000) : '';
+    const caseType = ['sick_leave', 'vab', 'application'].includes(String(req.body?.caseType))
+      ? String(req.body.caseType)
+      : 'application';
+    if (title.length < 2 || description.length < 4) {
+      res.status(400).json({ error: 'Fyll i titel och beskrivning.' });
+      return;
+    }
+    entry.snapshot!.insuranceCases!.unshift({
+      id: `ins_${crypto.randomBytes(4).toString('hex')}`,
+      title,
+      caseType,
+      description,
+      status: 'submitted',
+      createdAt: new Date().toISOString(),
+    });
+    entry.updatedAt = Date.now();
+    saveRegistryToDisk();
+    res.json({ ok: true, snapshot: entry.snapshot });
+  });
+
+  // Add a calendar event without Google login.
+  app.post('/api/mkk/auth/code-event', (req: Request, res: Response) => {
+    const entry = requireCodeEntry(req, res);
+    if (!entry) return;
+    const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 100) : '';
+    const eventDate = typeof req.body?.eventDate === 'string' ? req.body.eventDate.trim().slice(0, 16) : '';
+    const eventTime = typeof req.body?.eventTime === 'string' ? req.body.eventTime.trim().slice(0, 8) : '12:00';
+    const location = typeof req.body?.location === 'string' ? req.body.location.trim().slice(0, 120) : '';
+    if (title.length < 2 || !eventDate) {
+      res.status(400).json({ error: 'Fyll i titel och datum.' });
+      return;
+    }
+    entry.snapshot!.events!.unshift({
+      id: `evt_${crypto.randomBytes(4).toString('hex')}`,
+      title,
+      eventDate,
+      eventTime,
+      location,
+    });
+    entry.updatedAt = Date.now();
+    saveRegistryToDisk();
+    res.json({ ok: true, snapshot: entry.snapshot });
   });
 
   // Sync a parent's child account record (hashed secrets only) into the server registry.

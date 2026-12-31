@@ -466,6 +466,19 @@ export interface CodeSessionSnapshot {
   accounts: { name: string; accountNumber: string; accountType: string; balance: number; status: string }[];
   cards: { cardLabel: string; maskedNumber: string; last4: string; status: string }[];
   children: { displayName: string; childCode: string; balance: number; idCardActive: boolean; licenseType: string }[];
+  policeReports?: { id: string; title: string; description: string; category: string; status: string; createdAt: string }[];
+  insuranceCases?: { id: string; title: string; caseType: string; description: string; status: string; createdAt: string }[];
+  events?: { id: string; title: string; eventDate: string; eventTime: string; location: string }[];
+  transactions?: {
+    id: string;
+    fromLabel: string;
+    toLabel: string;
+    amount: number;
+    channel: string;
+    note: string;
+    receiptHash: string;
+    createdAt: string;
+  }[];
 }
 
 export interface CodeSession {
