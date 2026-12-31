@@ -93,6 +93,16 @@ interface ChildPoliceNote {
   createdAt: string;
 }
 
+interface MkkCodeSnapshot {
+  phone: string;
+  membershipTier: string;
+  memberNumber: string;
+  totalBalance: number;
+  accounts: { name: string; accountNumber: string; accountType: string; balance: number; status: string }[];
+  cards: { cardLabel: string; maskedNumber: string; last4: string; status: string }[];
+  children: { displayName: string; childCode: string; balance: number; idCardActive: boolean; licenseType: string }[];
+}
+
 interface MkkCodeRegistryEntry {
   uid: string;
   email: string;
@@ -100,6 +110,7 @@ interface MkkCodeRegistryEntry {
   mkkNumber: string;
   codeHash: string;
   codeSalt: string;
+  snapshot?: MkkCodeSnapshot;
   updatedAt: number;
 }
 
@@ -258,6 +269,90 @@ function verifyChildToken(authHeader: string | undefined): { childId: string; ch
   } catch {
     return null;
   }
+}
+
+function signCodeSessionToken(uid: string, email: string): string {
+  const payload = Buffer.from(
+    JSON.stringify({ kind: 'mkk_code', uid, email, exp: Date.now() + CHILD_SESSION_TTL_MS }),
+    'utf8',
+  ).toString('base64url');
+  const sig = hmacSign(SESSION_SECRET, payload);
+  return `${payload}.${sig}`;
+}
+
+function verifyCodeSessionToken(authHeader: string | undefined): { uid: string; email: string } | null {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
+  const token = authHeader.slice(7).trim();
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return null;
+  const payloadB64 = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  const expected = hmacSign(SESSION_SECRET, payloadB64);
+  if (!timingSafeHexEqual(sig, expected)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as {
+      kind?: string;
+      uid?: string;
+      email?: string;
+      exp?: number;
+    };
+    if (parsed.kind !== 'mkk_code' || !parsed.uid || typeof parsed.exp !== 'number') return null;
+    if (parsed.exp <= Date.now()) return null;
+    return { uid: parsed.uid, email: parsed.email || '' };
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeCodeSnapshot(raw: unknown): MkkCodeSnapshot | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const s = raw as Record<string, unknown>;
+  const safeNum = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(v, 1_000_000_000)) : 0);
+  const accounts = Array.isArray(s.accounts)
+    ? s.accounts.slice(0, 20).map((item) => {
+        const a = (item || {}) as Record<string, unknown>;
+        return {
+          name: typeof a.name === 'string' ? a.name.slice(0, 64) : 'MKP-konto',
+          accountNumber: typeof a.accountNumber === 'string' ? a.accountNumber.slice(0, 32) : '',
+          accountType: typeof a.accountType === 'string' ? a.accountType.slice(0, 24) : 'personal',
+          balance: safeNum(a.balance),
+          status: typeof a.status === 'string' ? a.status.slice(0, 24) : 'active',
+        };
+      })
+    : [];
+  const cards = Array.isArray(s.cards)
+    ? s.cards.slice(0, 20).map((item) => {
+        const c = (item || {}) as Record<string, unknown>;
+        const last4 = typeof c.last4 === 'string' ? c.last4.slice(0, 4) : '0000';
+        return {
+          cardLabel: typeof c.cardLabel === 'string' ? c.cardLabel.slice(0, 64) : 'Marsvinspay',
+          maskedNumber: typeof c.maskedNumber === 'string' ? c.maskedNumber.slice(0, 24) : `5390 •••• •••• ${last4}`,
+          last4,
+          status: typeof c.status === 'string' ? c.status.slice(0, 24) : 'active',
+        };
+      })
+    : [];
+  const children = Array.isArray(s.children)
+    ? s.children.slice(0, 20).map((item) => {
+        const ch = (item || {}) as Record<string, unknown>;
+        return {
+          displayName: typeof ch.displayName === 'string' ? ch.displayName.slice(0, 80) : 'Barn',
+          childCode: typeof ch.childCode === 'string' ? ch.childCode.slice(0, 24) : '',
+          balance: safeNum(ch.balance),
+          idCardActive: ch.idCardActive !== false,
+          licenseType: typeof ch.licenseType === 'string' && VALID_LICENSE_TYPES.has(ch.licenseType) ? ch.licenseType : 'none',
+        };
+      })
+    : [];
+  return {
+    phone: typeof s.phone === 'string' ? s.phone.trim().slice(0, 32) : '',
+    membershipTier: typeof s.membershipTier === 'string' ? s.membershipTier.slice(0, 24) : 'standard',
+    memberNumber: typeof s.memberNumber === 'string' ? s.memberNumber.slice(0, 32) : '',
+    totalBalance: safeNum(s.totalBalance),
+    accounts,
+    cards,
+    children,
+  };
 }
 
 function toPublicChildSession(entry: ChildRegistryEntry, token: string) {
@@ -495,13 +590,17 @@ async function startServer() {
       return;
     }
 
+    const existing = mkkCodeRegistry.get(uid);
+    const snapshot = sanitizeCodeSnapshot(b.snapshot) ?? existing?.snapshot;
+
     mkkCodeRegistry.set(uid, {
       uid,
-      email,
-      displayName,
-      mkkNumber,
+      email: email || existing?.email || '',
+      displayName: displayName || existing?.displayName || 'Medborgare',
+      mkkNumber: mkkNumber || existing?.mkkNumber || '',
       codeHash,
       codeSalt,
+      snapshot,
       updatedAt: Date.now(),
     });
     saveRegistryToDisk();
@@ -509,6 +608,7 @@ async function startServer() {
   });
 
   // Verify a saved MKK-kod by uid, email, or MKK-nummer when signed out (rate-limited scrypt check).
+  // Issues a signed, short-lived Bearer token so the user enters Mitt MKK immediately without Google login.
   app.post('/api/mkk/auth/login-with-code', (req: Request, res: Response) => {
     const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
     const rawIdentifier = typeof req.body?.identifier === 'string' ? req.body.identifier.trim().toLowerCase() : '';
@@ -549,7 +649,7 @@ async function startServer() {
     if (!entry) {
       res.status(404).json({
         verified: false,
-        error: 'Hittade ingen sparad MKK-kod för det kontot. Logga in med Google en gång och spara din MKK-kod.',
+        error: 'Hittade ingen sparad MKK-kod för den e-postadressen eller MKK-numret. Kontrollera stavningen eller skapa konto först.',
       });
       return;
     }
@@ -560,14 +660,54 @@ async function startServer() {
     }
 
     clearRateLimit(rateKey);
+    const token = signCodeSessionToken(entry.uid, entry.email);
+    const account = {
+      uid: entry.uid,
+      displayName: entry.displayName,
+      email: entry.email,
+      mkkNumber: entry.mkkNumber,
+    };
     res.json({
       verified: true,
+      account,
+      session: {
+        token,
+        ...account,
+        snapshot: entry.snapshot ?? {
+          phone: '',
+          membershipTier: 'standard',
+          memberNumber: '',
+          totalBalance: 0,
+          accounts: [],
+          cards: [],
+          children: [],
+        },
+      },
+    });
+  });
+
+  // Protected feed endpoint for MKK-kod sessions (never requires Google login).
+  app.get('/api/mkk/auth/code-feed', (req: Request, res: Response) => {
+    const authCtx = verifyCodeSessionToken(req.header('Authorization'));
+    if (!authCtx) {
+      res.status(401).json({ error: 'Sessionen har gått ut. Logga in med din MKK-kod igen.' });
+      return;
+    }
+    const entry = mkkCodeRegistry.get(authCtx.uid);
+    if (!entry) {
+      res.status(404).json({ error: 'Kontot hittades inte.' });
+      return;
+    }
+    res.json({
       account: {
         uid: entry.uid,
         displayName: entry.displayName,
         email: entry.email,
         mkkNumber: entry.mkkNumber,
       },
+      snapshot: entry.snapshot ?? null,
+      news: cachedFeedNews,
+      businesses: cachedFeedBusinesses,
     });
   });
 

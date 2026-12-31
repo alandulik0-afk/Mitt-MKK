@@ -3,13 +3,12 @@ import {
   ArrowLeft,
   Baby,
   Building2,
-  CheckCircle2,
   CreditCard,
   KeyRound,
   MessageSquare,
   UserPlus,
 } from 'lucide-react';
-import { useMkk, type SavedCodeHint } from '../context/MkkContext';
+import { useMkk } from '../context/MkkContext';
 import { GENERATED_IMAGES } from '../types';
 import { MkkLogo } from './MkkLogo';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -36,10 +35,9 @@ export const AuthGate: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = '
   const [mode, setMode] = useState<AuthMode>(
     isLocked ? 'mkkCode' : initialMode !== 'menu' ? initialMode : savedCodeHint && !user ? 'mkkCode' : 'menu',
   );
-  const [mkkIdentifier, setMkkIdentifier] = useState('');
+  const [mkkIdentifier, setMkkIdentifier] = useState(savedCodeHint?.email || '');
   const [useOtherAccount, setUseOtherAccount] = useState(false);
   const [mkkInput, setMkkInput] = useState('');
-  const [verifiedAccount, setVerifiedAccount] = useState<SavedCodeHint | null>(null);
 
   const [childCode, setChildCode] = useState(lastChildHint?.childCode || '');
   const [childSecret, setChildSecret] = useState('');
@@ -68,11 +66,10 @@ export const AuthGate: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = '
     const identifier = useOtherAccount || !savedCodeHint ? mkkIdentifier.trim() : '';
     const res = await loginWithSavedMkkCode(identifier, mkkInput);
     setSubmitting(false);
-    if (!res.ok || !res.account) {
+    if (!res.ok) {
       setLocalError(res.error || 'Kunde inte logga in med MKK-koden.');
       return;
     }
-    setVerifiedAccount(res.account);
     setMkkInput('');
   };
 
@@ -169,7 +166,6 @@ export const AuthGate: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = '
                   type="button"
                   onClick={() => {
                     setLocalError('');
-                    setVerifiedAccount(null);
                     setMode('mkkCode');
                   }}
                   className="w-full min-h-[48px] rounded-xl bg-[#0b1326] hover:bg-slate-800 border border-slate-700 text-slate-100 font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
@@ -201,7 +197,6 @@ export const AuthGate: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = '
                     type="button"
                     onClick={() => {
                       setLocalError('');
-                      setVerifiedAccount(null);
                       setMode('menu');
                     }}
                     className="inline-flex items-center gap-1.5 text-xs text-sky-400 hover:underline mb-1"
@@ -222,32 +217,7 @@ export const AuthGate: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = '
                 </p>
               </div>
 
-              {verifiedAccount && !user ? (
-                <div className="space-y-4">
-                  <div className="rounded-xl bg-emerald-950/50 border border-emerald-500/40 p-4 text-xs text-emerald-100 flex items-start gap-2.5 leading-relaxed">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>
-                      Din MKK-kod är godkänd för <strong>{verifiedAccount.displayName}</strong>
-                      {verifiedAccount.mkkNumber ? ` (${verifiedAccount.mkkNumber})` : ''}. Tryck nedan för att öppna ditt säkra bank- och medborgarkonto.
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void signIn()}
-                    className="w-full min-h-[48px] rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm"
-                  >
-                    Öppna {verifiedAccount.displayName} med Google
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setVerifiedAccount(null)}
-                    className="w-full min-h-[40px] rounded-xl text-xs text-slate-400 hover:text-slate-200"
-                  >
-                    Tillbaka
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={(e) => void handleMkkCodeSubmit(e)} className="space-y-4">
+              <form onSubmit={(e) => void handleMkkCodeSubmit(e)} className="space-y-4">
                   {!(user && mkkCodeRecord) && (useOtherAccount || !savedCodeHint) && (
                     <div>
                       <label className="text-xs text-slate-400">E-post eller MKK-nummer</label>
@@ -357,7 +327,6 @@ export const AuthGate: React.FC<{ initialMode?: AuthMode }> = ({ initialMode = '
                     )}
                   </div>
                 </form>
-              )}
             </>
           )}
 

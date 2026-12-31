@@ -2,6 +2,7 @@ import React from 'react';
 import { AppShell } from './components/AppShell';
 import { AuthGate } from './components/AuthGate';
 import { ChildModeView } from './components/ChildModeView';
+import { CodeSessionView } from './components/CodeSessionView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { MkkCodeSetupModal } from './components/MkkCodeSetupModal';
 import { MkkLogo } from './components/MkkLogo';
@@ -28,6 +29,7 @@ const MkkRouter: React.FC = () => {
     privateData,
     route,
     childSession,
+    codeSession,
     isLocked,
     mkkCodeLoaded,
     mkkCodeRecord,
@@ -39,6 +41,11 @@ const MkkRouter: React.FC = () => {
   // Child/youth mobile view authenticated with in-memory Bearer token.
   if (childSession) {
     return <ChildModeView />;
+  }
+
+  // Direct email + MKK-kod session authenticated with in-memory Bearer token (no Google login required).
+  if (codeSession && !user) {
+    return <CodeSessionView />;
   }
 
   if (!authReady) {

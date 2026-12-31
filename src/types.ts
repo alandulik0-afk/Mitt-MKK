@@ -458,6 +458,25 @@ export interface ChildSession {
   hasMkkCode: boolean;
 }
 
+export interface CodeSessionSnapshot {
+  phone: string;
+  membershipTier: string;
+  memberNumber: string;
+  totalBalance: number;
+  accounts: { name: string; accountNumber: string; accountType: string; balance: number; status: string }[];
+  cards: { cardLabel: string; maskedNumber: string; last4: string; status: string }[];
+  children: { displayName: string; childCode: string; balance: number; idCardActive: boolean; licenseType: string }[];
+}
+
+export interface CodeSession {
+  token: string;
+  uid: string;
+  displayName: string;
+  email: string;
+  mkkNumber: string;
+  snapshot: CodeSessionSnapshot;
+}
+
 export const GENERATED_IMAGES = {
   bankHero: '/src/assets/images/mkk_bank_hero_1798727946829.jpg',
   newsCivic: '/src/assets/images/mkk_news_civic_1798727947042.jpg',

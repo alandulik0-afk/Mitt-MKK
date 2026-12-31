@@ -21,6 +21,7 @@ import {
   type AppRoute,
   type ChildAccount,
   type ChildSession,
+  type CodeSession,
   type HomeWidgetId,
   type LanguageCode,
   type Membership,
@@ -77,6 +78,8 @@ interface MkkContextValue {
   savedCodeHint: SavedCodeHint | null;
   lastChildHint: LastChildHint | null;
   childSession: ChildSession | null;
+  codeSession: CodeSession | null;
+  logoutCodeSession: () => void;
   unreadNotifCount: number;
   totalMkpBalance: number;
   authError: string;
@@ -151,8 +154,9 @@ export const MkkProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [savedCodeHint, setSavedCodeHint] = useState<SavedCodeHint | null>(() => readJsonStorage<SavedCodeHint>(SAVED_CODE_HINT_KEY));
   const [lastChildHint, setLastChildHint] = useState<LastChildHint | null>(() => readJsonStorage<LastChildHint>(LAST_CHILD_HINT_KEY));
   const unlockedThisSessionRef = useRef(false);
-  // Child Bearer session is kept strictly in React memory (never localStorage/sessionStorage).
+  // Child Bearer session and MKK-kod session are kept strictly in React memory (never localStorage/sessionStorage).
   const [childSession, setChildSession] = useState<ChildSession | null>(null);
+  const [codeSession, setCodeSession] = useState<CodeSession | null>(null);
   const [authError, setAuthError] = useState('');
   const [bootstrapError, setBootstrapError] = useState('');
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
@@ -563,6 +567,35 @@ export const MkkProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSavedCodeHint(hint);
     writeJsonStorage(SAVED_CODE_HINT_KEY, hint);
 
+    const snapshot = {
+      phone: (privateData?.phone || '').slice(0, 32),
+      membershipTier: membership?.tier || profile?.membershipTier || 'standard',
+      memberNumber: membership?.memberNumber || '',
+      totalBalance: accounts
+        .filter((a) => a.status !== 'closed')
+        .reduce((sum, a) => sum + (Number(a.balance) || 0), 0),
+      accounts: accounts.slice(0, 20).map((a) => ({
+        name: a.accountName,
+        accountNumber: a.accountNumber,
+        accountType: a.accountType,
+        balance: Number(a.balance) || 0,
+        status: a.status,
+      })),
+      cards: cards.slice(0, 20).map((c) => ({
+        cardLabel: c.cardLabel,
+        maskedNumber: c.maskedNumber,
+        last4: c.last4,
+        status: c.status,
+      })),
+      children: childAccounts.slice(0, 20).map((ch) => ({
+        displayName: ch.displayName,
+        childCode: ch.childCode,
+        balance: Number(ch.balance) || 0,
+        idCardActive: ch.idCardActive !== false,
+        licenseType: ch.licenseType || 'none',
+      })),
+    };
+
     void fetch('/api/mkk/auth/register-code', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -570,9 +603,23 @@ export const MkkProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ...hint,
         codeHash: mkkCodeRecord.codeHash,
         codeSalt: mkkCodeRecord.codeSalt,
+        snapshot,
       }),
     }).catch(() => null);
-  }, [user, mkkCodeRecord, profile?.displayName, profile?.mkkNumber, privateData?.email]);
+  }, [
+    user,
+    mkkCodeRecord,
+    profile?.displayName,
+    profile?.mkkNumber,
+    profile?.membershipTier,
+    privateData?.email,
+    privateData?.phone,
+    membership?.tier,
+    membership?.memberNumber,
+    accounts,
+    cards,
+    childAccounts,
+  ]);
 
   // Merge sent + received transactions uniquely.
   const transactions = useMemo(() => {
@@ -601,6 +648,19 @@ export const MkkProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Kunde inte logga in.';
+      if (/unauthorized-domain/i.test(msg)) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'din domän';
+        setAuthError(
+          `Domänen "${host}" är inte godkänd för inloggning ännu. Lägg till "${host}" under Authentication → Settings → Authorized domains i Firebase Console.`,
+        );
+        showToast('Domänen är inte godkänd i Firebase Authentication ännu.', 'error');
+        return;
+      }
+      if (/popup-blocked/i.test(msg)) {
+        setAuthError('Inloggningsfönstret blockerades av webbläsaren. Tillåt popup-fönster för den här sidan och försök igen.');
+        showToast('Popup-fönstret blockerades.', 'error');
+        return;
+      }
       const isStorageError =
         /indexeddb|full disk|backing store|quota|storage|auth\/internal-error/i.test(msg);
       if (isStorageError) {
@@ -626,9 +686,15 @@ export const MkkProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     unlockedThisSessionRef.current = false;
     setIsLocked(false);
     setBootstrapError('');
+    setCodeSession(null);
     await signOut(auth);
     setRoute('home');
   }, []);
+
+  const logoutCodeSession = useCallback(() => {
+    setCodeSession(null);
+    showToast('Du loggades ut från MKK-kodsessionen.', 'info');
+  }, [showToast]);
 
   const saveMkkCode = useCallback(
     async (code: string): Promise<{ ok: boolean; error?: string }> => {
@@ -750,19 +816,28 @@ export const MkkProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             code: cleanCode,
           }),
         });
-        const data = (await res.json()) as { verified?: boolean; account?: SavedCodeHint; error?: string };
+        const data = (await res.json()) as {
+          verified?: boolean;
+          account?: SavedCodeHint;
+          session?: CodeSession;
+          error?: string;
+        };
         if (!res.ok || !data.verified || !data.account) {
           return { ok: false, error: data.error || 'Felaktig MKK-kod.' };
         }
         setSavedCodeHint(data.account);
         writeJsonStorage(SAVED_CODE_HINT_KEY, data.account);
+        if (data.session) {
+          setCodeSession(data.session);
+        }
         unlockedThisSessionRef.current = true;
+        showToast(`Välkommen tillbaka, ${data.account.displayName}!`, 'success');
         return { ok: true, account: data.account };
       } catch {
         return { ok: false, error: 'Kunde inte nå Mitt MKK-servern.' };
       }
     },
-    [savedCodeHint?.uid],
+    [savedCodeHint?.uid, showToast],
   );
 
   const forgetSavedCodeHint = useCallback(() => {
@@ -1046,6 +1121,8 @@ export const MkkProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       savedCodeHint,
       lastChildHint,
       childSession,
+      codeSession,
+      logoutCodeSession,
       unreadNotifCount,
       totalMkpBalance,
       authError,
@@ -1095,6 +1172,8 @@ export const MkkProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       savedCodeHint,
       lastChildHint,
       childSession,
+      codeSession,
+      logoutCodeSession,
       unreadNotifCount,
       totalMkpBalance,
       authError,
