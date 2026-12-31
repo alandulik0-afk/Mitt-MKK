@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="mkk-bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1733"/>
+      <stop offset="100%" stop-color="#050914"/>
+    </linearGradient>
+    <linearGradient id="mkk-accent" x1="120" y1="120" x2="392" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#mkk-bg)"/>
+  <rect x="28" y="28" width="456" height="456" rx="92" stroke="#1E3A8A" stroke-opacity="0.55" stroke-width="6"/>
+  <path d="M256 98L388 156V258C388 336.5 330.5 398.5 256 420C181.5 398.5 124 336.5 124 258V156L256 98Z" fill="#0F1F47" stroke="url(#mkk-accent)" stroke-width="14" stroke-linejoin="round"/>
+  <path d="M180 314V206L222 264L256 218L290 264L332 206V314" stroke="#F8FAFC" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="256" cy="176" r="14" fill="#38BDF8"/>
+</svg>

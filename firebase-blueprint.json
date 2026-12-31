@@ -1,0 +1,590 @@
+{
+  "entities": {
+    "SwishDirectoryEntry": {
+      "title": "SwishDirectoryEntry",
+      "description": "Exact-lookup Swish phone registry mapping normalized phone number to MKK account ID without exposing email or allowing directory listing.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "username": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "username", "accountId", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Marker document granting platform administrator privileges to a UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedAt"]
+    },
+    "StaffRole": {
+      "title": "StaffRole",
+      "description": "Staff role permissions for MKK departments (police, tax, insurance, editor, storeAdmin, alertSender).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "department": { "type": "string", "enum": ["police", "tax", "insurance", "editor", "store", "alerts", "super"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "department", "title", "active", "createdAt", "updatedAt"]
+    },
+    "UserPublic": {
+      "title": "UserPublic",
+      "description": "Public MKK ID profile directory record without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\.\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "mkkNumber": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "avatarColor": { "type": "string", "minLength": 3, "maxLength": 24 },
+        "membershipTier": { "type": "string", "enum": ["standard", "silver", "guld"] },
+        "suspended": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "displayName", "mkkNumber", "avatarColor", "membershipTier", "suspended", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Owner-only PII and preferences for an MKK ID account.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 160 },
+        "language": { "type": "string", "enum": ["sv", "pl", "en"] },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "notificationsEnabled": { "type": "boolean" },
+        "largeText": { "type": "boolean" },
+        "privacyDiscoverable": { "type": "boolean" },
+        "homeWidgets": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "phone", "address", "language", "theme", "notificationsEnabled", "largeText", "privacyDiscoverable", "homeWidgets", "createdAt", "updatedAt"]
+    },
+    "UserSession": {
+      "title": "UserSession",
+      "description": "Active or revoked MKK ID device session.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "platform": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "deviceLabel", "platform", "status", "createdAt", "updatedAt"]
+    },
+    "Account": {
+      "title": "Account",
+      "description": "MKP bank, savings, business, or cash denomination ledger account.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "accountNumber": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "accountName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "accountType": { "type": "string", "enum": ["personal", "savings", "business", "cash"] },
+        "currency": { "type": "string", "enum": ["MKP"] },
+        "balance": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "frozen", "closed"] },
+        "b500": { "type": "number" },
+        "b200": { "type": "number" },
+        "b100": { "type": "number" },
+        "b50": { "type": "number" },
+        "b20": { "type": "number" },
+        "b10": { "type": "number" },
+        "b5": { "type": "number" },
+        "b1": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessId", "accountNumber", "accountName", "accountType", "currency", "balance", "status", "createdAt", "updatedAt"]
+    },
+    "Card": {
+      "title": "Card",
+      "description": "Digital, physical NFC, or business MKP bank card without raw PAN/CVV.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "cardLabel": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "cardType": { "type": "string", "enum": ["digital", "physical_nfc", "business"] },
+        "last4": { "type": "string", "minLength": 4, "maxLength": 4 },
+        "maskedNumber": { "type": "string", "minLength": 12, "maxLength": 24 },
+        "nfcTokenId": { "type": "string", "minLength": 8, "maxLength": 80 },
+        "chipDesign": { "type": "string", "enum": ["midnight", "sapphire", "obsidian"] },
+        "expiry": { "type": "string", "minLength": 5, "maxLength": 7 },
+        "contactlessEnabled": { "type": "boolean" },
+        "dailyLimit": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "frozen", "blocked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "accountId", "cardLabel", "cardType", "last4", "maskedNumber", "nfcTokenId", "chipDesign", "expiry", "contactlessEnabled", "dailyLimit", "status", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Immutable MKP transfer or payment ledger entry.",
+      "type": "object",
+      "properties": {
+        "fromAccountId": { "type": "string", "maxLength": 128 },
+        "toAccountId": { "type": "string", "maxLength": 128 },
+        "fromOwnerId": { "type": "string", "maxLength": 128 },
+        "toOwnerId": { "type": "string", "maxLength": 128 },
+        "fromLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "toLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "channel": { "type": "string", "enum": ["bank", "swish", "nfc", "qr", "cash", "atm", "store", "tax", "refund", "deposit", "withdraw"] },
+        "reference": { "type": "string", "minLength": 3, "maxLength": 64 },
+        "note": { "type": "string", "maxLength": 200 },
+        "receiptHash": { "type": "string", "maxLength": 96 },
+        "idempotencyKey": { "type": "string", "minLength": 6, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["completed", "refunded"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromAccountId", "toAccountId", "fromOwnerId", "toOwnerId", "fromLabel", "toLabel", "amount", "channel", "reference", "note", "receiptHash", "idempotencyKey", "status", "createdAt", "updatedAt"]
+    },
+    "IdempotencyKey": {
+      "title": "IdempotencyKey",
+      "description": "Deduplication key preventing duplicate MKP payments.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "txId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "txId", "createdAt"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Registered MKK business entity.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "orgNumber": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "description": { "type": "string", "maxLength": 400 },
+        "accountId": { "type": "string", "maxLength": 128 },
+        "taxStatus": { "type": "string", "enum": ["pending", "registered", "exempt"] },
+        "status": { "type": "string", "enum": ["active", "pending", "suspended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "orgNumber", "category", "description", "accountId", "taxStatus", "status", "createdAt", "updatedAt"]
+    },
+    "BusinessStaff": {
+      "title": "BusinessStaff",
+      "description": "Employee role record under a business.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "username": { "type": "string", "maxLength": 48 },
+        "role": { "type": "string", "enum": ["owner", "manager", "cashier"] },
+        "canRefund": { "type": "boolean" },
+        "canManageTerminal": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "memberName", "username", "role", "canRefund", "canManageTerminal", "createdAt", "updatedAt"]
+    },
+    "Terminal": {
+      "title": "Terminal",
+      "description": "Business payment terminal supporting NFC, QR, card, and cash.",
+      "type": "object",
+      "properties": {
+        "businessId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "terminalCode": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "mode": { "type": "string", "enum": ["nfc", "qr", "card", "cash"] },
+        "status": { "type": "string", "enum": ["active", "offline"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessId", "ownerId", "name", "terminalCode", "mode", "status", "createdAt", "updatedAt"]
+    },
+    "PoliceReport": {
+      "title": "PoliceReport",
+      "description": "MKK Polisen citizen report and case workflow record.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "caseNumber": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "category": { "type": "string", "minLength": 2, "maxLength": 48 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 5, "maxLength": 1200 },
+        "location": { "type": "string", "maxLength": 120 },
+        "incidentDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["received", "investigating", "resolved", "closed"] },
+        "officerNotes": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "reporterName", "caseNumber", "category", "title", "description", "location", "incidentDate", "status", "officerNotes", "createdAt", "updatedAt"]
+    },
+    "TaxRecord": {
+      "title": "TaxRecord",
+      "description": "MKK Skatteverket calculation, submission, and payment record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessId": { "type": "string", "maxLength": 128 },
+        "recordType": { "type": "string", "enum": ["personal", "business", "payment"] },
+        "year": { "type": "number" },
+        "grossIncome": { "type": "number" },
+        "deductions": { "type": "number" },
+        "municipalTax": { "type": "number" },
+        "stateTax": { "type": "number" },
+        "employerFee": { "type": "number" },
+        "totalTax": { "type": "number" },
+        "netIncome": { "type": "number" },
+        "status": { "type": "string", "enum": ["calculated", "submitted", "paid"] },
+        "txId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "businessId", "recordType", "year", "grossIncome", "deductions", "municipalTax", "stateTax", "employerFee", "totalTax", "netIncome", "status", "txId", "createdAt", "updatedAt"]
+    },
+    "InsuranceCase": {
+      "title": "InsuranceCase",
+      "description": "MKK Försäkringskassan sick leave, VAB, or benefit application.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "caseType": { "type": "string", "enum": ["sick_leave", "vab", "application"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 4, "maxLength": 1000 },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "childName": { "type": "string", "maxLength": 80 },
+        "attachmentName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["submitted", "reviewing", "approved", "rejected"] },
+        "decisionNote": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerName", "caseType", "title", "description", "startDate", "endDate", "childName", "attachmentName", "status", "decisionNote", "createdAt", "updatedAt"]
+    },
+    "Alert": {
+      "title": "Alert",
+      "description": "MKK Alert municipal warning or security announcement.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "message": { "type": "string", "minLength": 4, "maxLength": 800 },
+        "category": { "type": "string", "enum": ["security", "weather", "service", "community", "info"] },
+        "priority": { "type": "string", "enum": ["low", "normal", "high", "critical"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "title", "message", "category", "priority", "active", "createdAt", "updatedAt"]
+    },
+    "AlertAck": {
+      "title": "AlertAck",
+      "description": "User read confirmation for an MKK Alert.",
+      "type": "object",
+      "properties": {
+        "alertId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "acknowledgedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["alertId", "uid", "acknowledgedAt"]
+    },
+    "NewsArticle": {
+      "title": "NewsArticle",
+      "description": "MKK News published article.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "summary": { "type": "string", "minLength": 4, "maxLength": 300 },
+        "body": { "type": "string", "minLength": 10, "maxLength": 4000 },
+        "category": { "type": "string", "enum": ["kommun", "ekonomi", "sakerhet", "foretag", "kultur"] },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "important": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "title", "summary", "body", "category", "imageUrl", "important", "published", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "MKK Store catalog item (no phones or groceries).",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 4, "maxLength": 500 },
+        "category": { "type": "string", "enum": ["klader", "hem", "accessoarer", "kontor", "digitalt"] },
+        "priceMkp": { "type": "number" },
+        "stock": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "name", "description", "category", "priceMkp", "stock", "imageUrl", "active", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "MKK Store order paid with MKP.",
+      "type": "object",
+      "properties": {
+        "buyerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "itemsCount": { "type": "number" },
+        "summary": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "totalMkp": { "type": "number" },
+        "txId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["paid", "packed", "shipped", "delivered", "refunded"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buyerId", "buyerName", "itemsCount", "summary", "totalMkp", "txId", "status", "createdAt", "updatedAt"]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "User favorite item in MKK Store.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "productId", "createdAt"]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "MKK Chat conversation thread.",
+      "type": "object",
+      "properties": {
+        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "chatType": { "type": "string", "enum": ["private", "group"] },
+        "participantIds": { "type": "array" },
+        "lastMessage": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorId", "title", "chatType", "participantIds", "lastMessage", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message inside an MKK Chat thread.",
+      "type": "object",
+      "properties": {
+        "chatId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "kind": { "type": "string", "enum": ["text", "image", "voice", "call"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "durationSec": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chatId", "senderId", "senderName", "kind", "text", "durationSec", "createdAt"]
+    },
+    "CallLog": {
+      "title": "CallLog",
+      "description": "Voice or video call log record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "calleeName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "callType": { "type": "string", "enum": ["voice", "video"] },
+        "direction": { "type": "string", "enum": ["outgoing", "incoming"] },
+        "durationSec": { "type": "number" },
+        "status": { "type": "string", "enum": ["completed", "missed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "calleeName", "callType", "direction", "durationSec", "status", "createdAt"]
+    },
+    "ChatReport": {
+      "title": "ChatReport",
+      "description": "User block or abuse report record.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "action": { "type": "string", "enum": ["block", "report"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "targetUid", "targetName", "reason", "action", "createdAt"]
+    },
+    "Membership": {
+      "title": "Membership",
+      "description": "MKK digital membership card and tier.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberNumber": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "tier": { "type": "string", "enum": ["standard", "silver", "guld"] },
+        "points": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "memberNumber", "tier", "points", "discountPercent", "status", "createdAt", "updatedAt"]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "Personal, community, business, or membership calendar event.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 400 },
+        "scope": { "type": "string", "enum": ["personal", "community", "business", "member"] },
+        "eventDate": { "type": "string", "minLength": 8, "maxLength": 16 },
+        "eventTime": { "type": "string", "minLength": 4, "maxLength": 8 },
+        "location": { "type": "string", "maxLength": 120 },
+        "reminderMinutes": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "description", "scope", "eventDate", "eventTime", "location", "reminderMinutes", "createdAt", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification entry for a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["chat", "mkp", "alert", "business", "store", "calendar", "system"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "body": { "type": "string", "maxLength": 300 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "category", "title", "body", "read", "createdAt", "updatedAt"]
+    },
+    "ChildAccount": {
+      "title": "ChildAccount",
+      "description": "Parent-managed Mitt MKK child/youth account with scrypt-hashed PIN and optional personal MKK-kod.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "guardian1Name": { "type": "string", "maxLength": 80 },
+        "guardian1Phone": { "type": "string", "maxLength": 32 },
+        "guardian2Name": { "type": "string", "maxLength": 80 },
+        "guardian2Phone": { "type": "string", "maxLength": 32 },
+        "birthYear": { "type": "number" },
+        "idCardNumber": { "type": "string", "maxLength": 32 },
+        "idCardActive": { "type": "boolean" },
+        "licenseType": { "type": "string", "enum": ["none", "a_traktor", "moped_klass_2", "b_kort", "am"] },
+        "licenseNumber": { "type": "string", "maxLength": 32 },
+        "cardLast4": { "type": "string", "maxLength": 4 },
+        "cardMaskedNumber": { "type": "string", "maxLength": 24 },
+        "cardStatus": { "type": "string", "enum": ["active", "frozen"] },
+        "childCode": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ageGroup": { "type": "string", "enum": ["child", "youth"] },
+        "phone": { "type": "string", "maxLength": 32 },
+        "pinHash": { "type": "string", "minLength": 16, "maxLength": 256 },
+        "pinSalt": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "mkkCodeHash": { "type": "string", "maxLength": 256 },
+        "mkkCodeSalt": { "type": "string", "maxLength": 128 },
+        "balance": { "type": "number" },
+        "weeklyAllowance": { "type": "number" },
+        "spendingLimit": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "parentName", "childCode", "displayName", "ageGroup", "phone", "pinHash", "pinSalt", "mkkCodeHash", "mkkCodeSalt", "balance", "weeklyAllowance", "spendingLimit", "status", "createdAt", "updatedAt"]
+    },
+    "DriverLicenseRecord": {
+      "title": "DriverLicenseRecord",
+      "description": "Owner-only simulated Mitt MKK ID-kort and driving license/permit record (B, AM, A-traktor, Moped klass 2).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "birthYear": { "type": "number" },
+        "idCardNumber": { "type": "string", "maxLength": 32 },
+        "idCardActive": { "type": "boolean" },
+        "licenseType": { "type": "string", "enum": ["none", "a_traktor", "moped_klass_2", "b_kort", "am"] },
+        "licenseNumber": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fullName", "birthYear", "idCardNumber", "idCardActive", "licenseType", "licenseNumber", "createdAt", "updatedAt"]
+    },
+    "MkkCodeRecord": {
+      "title": "MkkCodeRecord",
+      "description": "Owner-only scrypt-hashed personal MKK-kod used for quick Mitt MKK login/unlock.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "codeHash": { "type": "string", "minLength": 16, "maxLength": 256 },
+        "codeSalt": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "codeHash", "codeSalt", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": { "schema": { "$ref": "#/entities/AdminMarker" }, "description": "Admin role markers" },
+    "/staffRoles/{uid}": { "schema": { "$ref": "#/entities/StaffRole" }, "description": "Department staff roles" },
+    "/users/{uid}": { "schema": { "$ref": "#/entities/UserPublic" }, "description": "Public MKK ID directory" },
+    "/userPrivate/{uid}": { "schema": { "$ref": "#/entities/UserPrivate" }, "description": "Private MKK ID PII and preferences" },
+    "/userSessions/{sessionId}": { "schema": { "$ref": "#/entities/UserSession" }, "description": "User device sessions" },
+    "/accounts/{accountId}": { "schema": { "$ref": "#/entities/Account" }, "description": "MKP bank and cash accounts" },
+    "/cards/{cardId}": { "schema": { "$ref": "#/entities/Card" }, "description": "MKP digital and NFC bank cards" },
+    "/transactions/{txId}": { "schema": { "$ref": "#/entities/Transaction" }, "description": "Immutable MKP ledger" },
+    "/idempotencyKeys/{key}": { "schema": { "$ref": "#/entities/IdempotencyKey" }, "description": "Payment replay protection keys" },
+    "/businesses/{businessId}": { "schema": { "$ref": "#/entities/Business" }, "description": "Registered businesses" },
+    "/businesses/{businessId}/staff/{staffId}": { "schema": { "$ref": "#/entities/BusinessStaff" }, "description": "Business employees and roles" },
+    "/terminals/{terminalId}": { "schema": { "$ref": "#/entities/Terminal" }, "description": "Payment terminals" },
+    "/policeReports/{reportId}": { "schema": { "$ref": "#/entities/PoliceReport" }, "description": "MKK Polisen cases" },
+    "/taxRecords/{recordId}": { "schema": { "$ref": "#/entities/TaxRecord" }, "description": "MKK Skatteverket records" },
+    "/insuranceCases/{caseId}": { "schema": { "$ref": "#/entities/InsuranceCase" }, "description": "MKK Försäkringskassan cases" },
+    "/alerts/{alertId}": { "schema": { "$ref": "#/entities/Alert" }, "description": "MKK Alert broadcasts" },
+    "/alerts/{alertId}/acks/{uid}": { "schema": { "$ref": "#/entities/AlertAck" }, "description": "Alert read acknowledgments" },
+    "/news/{articleId}": { "schema": { "$ref": "#/entities/NewsArticle" }, "description": "MKK News articles" },
+    "/products/{productId}": { "schema": { "$ref": "#/entities/Product" }, "description": "MKK Store products" },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/Order" }, "description": "MKK Store orders" },
+    "/favorites/{favId}": { "schema": { "$ref": "#/entities/Favorite" }, "description": "MKK Store favorites" },
+    "/chats/{chatId}": { "schema": { "$ref": "#/entities/Chat" }, "description": "MKK Chat threads" },
+    "/chats/{chatId}/messages/{messageId}": { "schema": { "$ref": "#/entities/ChatMessage" }, "description": "Chat messages" },
+    "/callLogs/{logId}": { "schema": { "$ref": "#/entities/CallLog" }, "description": "Call logs" },
+    "/chatReports/{reportId}": { "schema": { "$ref": "#/entities/ChatReport" }, "description": "User blocks and reports" },
+    "/memberships/{uid}": { "schema": { "$ref": "#/entities/Membership" }, "description": "MKK digital memberships" },
+    "/events/{eventId}": { "schema": { "$ref": "#/entities/CalendarEvent" }, "description": "MKK calendar events" },
+    "/notifications/{notifId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "User notifications" },
+    "/swishDirectory/{phoneKey}": { "schema": { "$ref": "#/entities/SwishDirectoryEntry" }, "description": "Exact phone-to-account lookup for MKK Swish" },
+    "/childAccounts/{childId}": { "schema": { "$ref": "#/entities/ChildAccount" }, "description": "Parent-managed child and youth accounts" },
+    "/driverLicenses/{uid}": { "schema": { "$ref": "#/entities/DriverLicenseRecord" }, "description": "Simulated ID-kort and driving license records" },
+    "/mkkCodes/{uid}": { "schema": { "$ref": "#/entities/MkkCodeRecord" }, "description": "Owner-only hashed personal MKK-kod" }
+  }
+}

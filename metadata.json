@@ -1,0 +1,6 @@
+{
+  "name": "MKK – MarsvinsKattkommunen",
+  "description": "Samlad mobilapp för MarsvinsKattkommunen (MKK) med MKK ID, Banken, Marsvinspay (MKP), NFC-betalningar, Swish, företagstjänster, Polisen, Skatteverket, Försäkringskassan, MKK Alert, News, Store, Chat, Medlemskap och Kalender.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
